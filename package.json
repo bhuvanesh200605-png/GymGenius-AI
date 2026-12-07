@@ -1,0 +1,16 @@
+{
+  "name": "gymgenius-ai",
+  "version": "1.1.0",
+  "private": true,
+  "description": "GymGenius AI - an intelligent virtual fitness coach",
+  "type": "module",
+  "engines": { "node": ">=22.5.0" },
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node --watch server.js",
+    "train": "node src/ai/train.js",
+    "test": "node --test tests/coach.test.js"
+  },
+  "license": "MIT",
+  "dependencies": {}
+}

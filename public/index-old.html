@@ -1,0 +1,333 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GymGenius AI</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%F0%9F%92%AA%3C/text%3E%3C/svg%3E">
+<style>
+:root{--bg:#0f1420;--card:#171e2e;--card2:#1e2740;--text:#e8ecf5;--muted:#8d98b3;--accent:#3ddc97;--accent2:#4da3ff;--warn:#ffb84d;--bad:#ff6b6b;--border:#2a3550}
+*{box-sizing:border-box}
+body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--text);line-height:1.5}
+a{color:var(--accent2)}
+header{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:12px 20px;background:var(--card);border-bottom:1px solid var(--border);position:sticky;top:0;z-index:5}
+.brand{font-weight:700;font-size:1.2rem;margin-right:12px}.brand span{color:var(--accent)}
+nav{display:flex;flex-wrap:wrap;gap:4px;flex:1}
+nav button{background:none;border:0;color:var(--muted);padding:8px 12px;border-radius:8px;cursor:pointer;font-size:.95rem}
+nav button:hover{color:var(--text)}nav button.active{background:var(--card2);color:var(--accent)}
+main{max-width:980px;margin:0 auto;padding:20px}
+h1{font-size:1.5rem;margin:0 0 16px}h2{font-size:1.1rem;margin:0 0 10px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-bottom:16px}
+.card{background:var(--card);border:1px solid var(--border);border-radius:12px;padding:16px;margin-bottom:16px}
+.grid .card{margin:0}
+.stat .v{font-size:1.7rem;font-weight:700;color:var(--accent)}.stat .l{color:var(--muted);font-size:.85rem}
+label{display:block;font-size:.85rem;color:var(--muted);margin:10px 0 4px}
+input,select,textarea{width:100%;padding:9px 10px;background:var(--bg);color:var(--text);border:1px solid var(--border);border-radius:8px;font:inherit}
+input[type=range]{padding:0}
+.row{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px}
+button.primary{background:var(--accent);color:#06251a;border:0;padding:10px 18px;border-radius:8px;font-weight:600;cursor:pointer;margin-top:14px}
+button.primary:hover{filter:brightness(1.1)}
+button.ghost{background:var(--card2);color:var(--text);border:1px solid var(--border);padding:9px 14px;border-radius:8px;cursor:pointer;margin-top:14px}
+.msg{padding:10px 12px;border-radius:8px;margin:10px 0;font-size:.92rem}
+.msg.err{background:#3a1d24;color:#ffb3b3}.msg.ok{background:#16352a;color:#a9f0cf}.msg.info{background:var(--card2);color:var(--muted)}
+.auth{max-width:380px;margin:60px auto}
+.tabs{display:flex;gap:8px;margin-bottom:8px}.tabs button{flex:1}
+table{width:100%;border-collapse:collapse;font-size:.9rem}th,td{text-align:left;padding:7px 6px;border-bottom:1px solid var(--border)}th{color:var(--muted);font-weight:500}
+.pill{display:inline-block;padding:2px 10px;border-radius:99px;font-size:.8rem;background:var(--card2);color:var(--muted)}
+.pill.green{background:#16352a;color:var(--accent)}.pill.amber{background:#3a2f16;color:var(--warn)}.pill.red{background:#3a1d24;color:var(--bad)}
+.chat{height:380px;overflow-y:auto;display:flex;flex-direction:column;gap:8px;padding:4px}
+.bubble{max-width:80%;padding:9px 13px;border-radius:14px;white-space:pre-wrap}
+.bubble.me{align-self:flex-end;background:var(--accent2);color:#04182e}.bubble.bot{align-self:flex-start;background:var(--card2)}
+.chatform{display:flex;gap:8px;margin-top:10px}.chatform button{margin-top:0}
+ul{margin:6px 0;padding-left:20px}.muted{color:var(--muted)}
+.hide{display:none!important}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}.chip{background:var(--card2);color:var(--text);border:1px solid var(--border);border-radius:99px;padding:6px 12px;font-size:.82rem;cursor:pointer}.chip:hover{border-color:var(--accent);color:var(--accent)}.meta{font-size:.72rem;color:var(--muted);margin-top:4px}
+</style>
+</head>
+<body>
+<header id="topbar" class="hide">
+  <div class="brand">Gym<span>Genius</span> AI</div>
+  <nav id="nav"></nav>
+  <button class="ghost" id="logoutBtn" style="margin:0">Log out</button>
+</header>
+<main id="app"><p class="muted">Loading…</p></main>
+
+<script>
+(function () {
+'use strict';
+
+// ---------- helpers ----------
+const $ = (s, r = document) => r.querySelector(s);
+const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const today = () => new Date().toISOString().slice(0, 10);
+const num = v => (v === '' || v == null ? null : Number(v));
+
+async function api(path, method = 'GET', body) {
+  const opts = { method, headers: {}, credentials: 'same-origin' };
+  if (body !== undefined) { opts.headers['Content-Type'] = 'application/json'; opts.body = JSON.stringify(body); }
+  let res, data;
+  try { res = await fetch(path, opts); } catch { throw new Error('Cannot reach the server.'); }
+  try { data = await res.json(); } catch { data = {}; }
+  if (res.status === 401 && path !== '/api/auth/login') { state.user = null; renderAuth(); throw new Error('Please log in.'); }
+  if (!res.ok || data.ok === false) throw new Error(data.error || ('Request failed (' + res.status + ')'));
+  return data;
+}
+
+const state = { user: null, profile: null, view: 'dashboard' };
+const app = $('#app');
+const VIEWS = [
+  ['dashboard', 'Dashboard'], ['profile', 'Profile'], ['program', 'Workout'],
+  ['meals', 'Meal Plan'], ['readiness', 'Readiness'], ['coach', 'Coach'], ['log', 'Tracking']
+];
+
+function msg(el, text, kind = 'err') { el.innerHTML = text ? `<div class="msg ${kind}">${esc(text)}</div>` : ''; }
+
+// ---------- auth ----------
+function renderAuth() {
+  $('#topbar').classList.add('hide');
+  app.innerHTML = `
+  <div class="card auth">
+    <h1>Gym<span style="color:var(--accent)">Genius</span> AI</h1>
+    <div class="tabs"><button class="primary" id="tabLogin">Log in</button><button class="ghost" id="tabReg">Register</button></div>
+    <form id="authForm">
+      <label>Email</label><input id="email" type="email" required autocomplete="email" value="demo@gymgenius.ai">
+      <label>Password</label><input id="password" type="password" required minlength="8" autocomplete="current-password" value="GymGenius123!">
+      <div id="authMsg"></div>
+      <button class="primary" id="authSubmit" style="width:100%">Log in</button>
+    </form>
+    <p class="muted" style="font-size:.85rem">Demo: demo@gymgenius.ai / GymGenius123!</p>
+  </div>`;
+  let mode = 'login';
+  const setMode = m => {
+    mode = m;
+    $('#tabLogin').className = m === 'login' ? 'primary' : 'ghost';
+    $('#tabReg').className = m === 'register' ? 'primary' : 'ghost';
+    $('#authSubmit').textContent = m === 'login' ? 'Log in' : 'Create account';
+  };
+  $('#tabLogin').onclick = () => setMode('login');
+  $('#tabReg').onclick = () => { setMode('register'); $('#email').value = ''; $('#password').value = ''; };
+  $('#authForm').onsubmit = async e => {
+    e.preventDefault();
+    try {
+      const d = await api('/api/auth/' + mode, 'POST', { email: $('#email').value, password: $('#password').value });
+      state.user = d.user; state.profile = d.profile;
+      state.view = mode === 'register' ? 'profile' : 'dashboard';
+      renderShell();
+    } catch (err) { msg($('#authMsg'), err.message); }
+  };
+}
+
+function renderShell() {
+  $('#topbar').classList.remove('hide');
+  $('#nav').innerHTML = VIEWS.map(([id, label]) => `<button data-v="${id}" class="${id === state.view ? 'active' : ''}">${label}</button>`).join('');
+  $('#nav').querySelectorAll('button').forEach(b => b.onclick = () => { state.view = b.dataset.v; renderShell(); });
+  show();
+}
+
+async function show() {
+  app.innerHTML = '<p class="muted">Loading…</p>';
+  try { await ({ dashboard, profile, program, meals, readiness, coach, log }[state.view])(); }
+  catch (err) { if (err.message !== 'Please log in.') app.innerHTML = `<div class="msg err">${esc(err.message)}</div>`; }
+}
+
+$('#logoutBtn').onclick = async () => {
+  try { await api('/api/auth/logout', 'POST', {}); } catch {}
+  state.user = null; renderAuth();
+};
+
+// ---------- dashboard ----------
+async function dashboard() {
+  const [foodRes, wRes] = await Promise.all([api('/api/food/log'), api('/api/health/weight')]);
+  let t = null, tErr = '';
+  try { t = (await api('/api/coach/targets')).targets; } catch (e) { tErr = e.message; }
+  const todays = foodRes.foodLogs.filter(f => f.date === today());
+  const sum = k => Math.round(todays.reduce((s, f) => s + (f[k] || 0), 0));
+  const w = wRes.weightLogs[0];
+  app.innerHTML = `<h1>Welcome${state.profile?.name ? ', ' + esc(state.profile.name) : ''}</h1>
+  ${t ? `<div class="grid">
+    <div class="card stat"><div class="v">${t.calories}</div><div class="l">Calories / day</div></div>
+    <div class="card stat"><div class="v">${t.proteinG} g</div><div class="l">Protein</div></div>
+    <div class="card stat"><div class="v">${t.carbsG} g</div><div class="l">Carbs</div></div>
+    <div class="card stat"><div class="v">${t.fatG} g</div><div class="l">Fat</div></div>
+    <div class="card stat"><div class="v">${t.bmi}</div><div class="l">BMI</div></div>
+    <div class="card stat"><div class="v">${w ? w.weight_kg + ' kg' : '—'}</div><div class="l">Latest weight</div></div>
+  </div>
+  <div class="card"><h2>Today's intake</h2>
+    <div class="grid" style="margin:0">
+      <div class="stat"><div class="v">${sum('kcal')}</div><div class="l">of ${t.calories} kcal</div></div>
+      <div class="stat"><div class="v">${sum('protein_g')}</div><div class="l">of ${t.proteinG} g protein</div></div>
+      <div class="stat"><div class="v">${sum('carbs_g')}</div><div class="l">of ${t.carbsG} g carbs</div></div>
+      <div class="stat"><div class="v">${sum('fat_g')}</div><div class="l">of ${t.fatG} g fat</div></div>
+    </div></div>
+  <div class="card"><h2>Goal</h2><p>${esc((t.goalLabel || '').replace('_', ' '))} · maintenance ≈ ${t.tdee} kcal</p></div>`
+  : `<div class="msg info">${esc(tErr)} <a href="#" id="toProfile">Go to Profile</a></div>`}`;
+  const tp = $('#toProfile'); if (tp) tp.onclick = e => { e.preventDefault(); state.view = 'profile'; renderShell(); };
+}
+
+// ---------- profile ----------
+async function profile() {
+  const p = (await api('/api/profile')).profile || {};
+  const sel = (id, opts, val) => `<select id="${id}"><option value="">—</option>${opts.map(o => `<option value="${o}" ${val === o ? 'selected' : ''}>${o.replace('_', ' ')}</option>`).join('')}</select>`;
+  const f = (id, label, type = 'number', val = '', extra = '') => `<div><label>${label}</label><input id="${id}" type="${type}" value="${esc(val)}" ${extra}></div>`;
+  app.innerHTML = `<h1>Profile</h1><form class="card" id="pf">
+    <div class="row">
+      ${f('name', 'Name', 'text', p.name || '')}
+      <div><label>Sex</label>${sel('sex', ['male', 'female', 'other'], p.sex)}</div>
+      ${f('age', 'Age', 'number', p.age ?? '', 'min="13" max="120"')}
+      ${f('height_cm', 'Height (cm)', 'number', p.height_cm ?? '', 'step="0.1"')}
+      ${f('weight_kg', 'Weight (kg)', 'number', p.weight_kg ?? '', 'step="0.1"')}
+      ${f('body_fat_pct', 'Body fat % (optional)', 'number', p.body_fat_pct ?? '', 'step="0.1"')}
+      <div><label>Goal</label>${sel('goal', ['fat_loss', 'recomp', 'maintain', 'muscle_gain', 'performance'], p.goal)}</div>
+      <div><label>Activity level</label>${sel('activity_level', ['sedentary', 'light', 'moderate', 'active', 'very_active'], p.activity_level)}</div>
+      <div><label>Experience</label>${sel('experience', ['beginner', 'intermediate', 'advanced'], p.experience)}</div>
+      ${f('days_per_week', 'Training days / week', 'number', p.days_per_week ?? '', 'min="1" max="7"')}
+      ${f('session_minutes', 'Session minutes', 'number', p.session_minutes ?? '', 'min="5"')}
+      <div><label>Diet style</label>${sel('diet_style', ['omnivore', 'vegetarian', 'vegan', 'pescatarian'], p.diet_style)}</div>
+    </div>
+    ${f('equipment', 'Equipment (comma separated, e.g. dumbbell)', 'text', (p.equipment || []).join(', '))}
+    ${f('injuries', 'Injuries (comma separated)', 'text', (p.injuries || []).join(', '))}
+    ${f('allergies', 'Allergies (comma separated)', 'text', (p.allergies || []).join(', '))}
+    <div id="pmsg"></div><button class="primary">Save profile</button></form>`;
+  $('#pf').onsubmit = async e => {
+    e.preventDefault();
+    const list = id => $('#' + id).value.split(',').map(s => s.trim()).filter(Boolean);
+    const body = {
+      name: $('#name').value || null, sex: $('#sex').value, age: $('#age').value, height_cm: $('#height_cm').value,
+      weight_kg: $('#weight_kg').value, body_fat_pct: $('#body_fat_pct').value, goal: $('#goal').value,
+      activity_level: $('#activity_level').value, experience: $('#experience').value,
+      days_per_week: $('#days_per_week').value, session_minutes: $('#session_minutes').value,
+      diet_style: $('#diet_style').value, equipment: list('equipment'), injuries: list('injuries'), allergies: list('allergies')
+    };
+    try { const d = await api('/api/profile', 'POST', body); state.profile = d.profile; msg($('#pmsg'), 'Profile saved.', 'ok'); }
+    catch (err) { msg($('#pmsg'), err.message); }
+  };
+}
+
+// ---------- program ----------
+async function program() {
+  const p = (await api('/api/coach/program')).program;
+  app.innerHTML = `<h1>${esc(p.name)}</h1>
+  <p class="muted">${p.weeks} weeks · ${esc(p.split.replace(/_/g, ' '))}</p>
+  ${p.days.map(d => `<div class="card"><h2>${esc(d.name)}</h2>
+    <p class="muted">Warm-up: ${d.warmup.map(esc).join(' · ')}</p>
+    <table><tr><th>Exercise</th><th>Sets × Reps</th><th>Cues</th></tr>
+    ${d.exercises.map(x => `<tr><td>${esc(x.name)}</td><td>${x.sets} × ${esc(x.reps)}</td><td class="muted">${x.cues.map(esc).join('; ')}</td></tr>`).join('')}</table>
+    <p class="muted">Cool-down: ${d.cooldown.map(esc).join(' · ')}</p></div>`).join('')}
+  <div class="card"><h2>Notes</h2><ul>${p.notes.map(n => `<li>${esc(n)}</li>`).join('')}</ul></div>`;
+}
+
+// ---------- meals ----------
+async function meals() {
+  let d;
+  try { d = (await api('/api/coach/meal-plan', 'POST', {})).plan; }
+  catch (e) { app.innerHTML = `<div class="msg info">${esc(e.message)}</div>`; return; }
+  let g = [];
+  try { g = (await api('/api/coach/nutrition-guidance')).guidance; } catch {}
+  app.innerHTML = `<h1>Meal plan · ${esc(d.date)}</h1>
+  <div class="card"><table><tr><th>Meal</th><th>Food</th><th>g</th><th>kcal</th><th>P</th><th>C</th><th>F</th></tr>
+  ${d.meals.map(m => m.items.map(i => `<tr><td>${esc(m.label)}</td><td>${esc(i.name)}</td><td>${i.grams}</td><td>${i.kcal}</td><td>${i.protein}</td><td>${i.carbs}</td><td>${i.fat}</td></tr>`).join('')).join('')}
+  <tr><th colspan="3">Total</th><th>${d.totals.kcal}</th><th>${d.totals.protein}</th><th>${d.totals.carbs}</th><th>${d.totals.fat}</th></tr>
+  <tr><td colspan="3" class="muted">Target</td><td class="muted">${d.target.calories}</td><td class="muted">${d.target.protein}</td><td class="muted">${d.target.carbs}</td><td class="muted">${d.target.fat}</td></tr></table>
+  <p class="muted">${esc(d.note)}</p></div>
+  ${g.length ? `<div class="card"><h2>Nutrition guidance</h2><ul>${g.map(x => `<li>${esc(x)}</li>`).join('')}</ul></div>` : ''}`;
+}
+
+// ---------- readiness ----------
+async function readiness() {
+  const sl = (id, label, min, max, val, step = 1) => `<label>${label}: <b id="${id}V">${val}</b></label><input id="${id}" type="range" min="${min}" max="${max}" step="${step}" value="${val}">`;
+  app.innerHTML = `<h1>Daily readiness</h1><form class="card" id="rf">
+    ${sl('sleepHours', 'Sleep (hours)', 0, 12, 7, 0.5)}${sl('soreness', 'Soreness (0-10)', 0, 10, 3)}
+    ${sl('stress', 'Stress (0-10)', 0, 10, 3)}${sl('energy', 'Energy (0-10)', 0, 10, 6)}
+    ${sl('restingHrDelta', 'Resting HR vs normal (bpm)', -10, 25, 0)}
+    <div id="rmsg"></div><button class="primary">Check readiness</button></form><div id="rres"></div>`;
+  ['sleepHours', 'soreness', 'stress', 'energy', 'restingHrDelta'].forEach(id => $('#' + id).oninput = () => $('#' + id + 'V').textContent = $('#' + id).value);
+  $('#rf').onsubmit = async e => {
+    e.preventDefault();
+    const b = {}; ['sleepHours', 'soreness', 'stress', 'energy', 'restingHrDelta'].forEach(id => b[id] = Number($('#' + id).value));
+    try {
+      const r = (await api('/api/coach/readiness', 'POST', b)).readiness;
+      $('#rres').innerHTML = `<div class="card"><h2>Score: ${r.score} <span class="pill ${r.band}">${esc(r.label)}</span></h2><p>${esc(r.advice)}</p>
+        <button class="ghost" id="saveCk">Save check-in</button><div id="ckmsg"></div></div>`;
+      $('#saveCk').onclick = async () => {
+        try {
+          await api('/api/health/checkin', 'POST', { date: today(), sleep_hours: b.sleepHours, soreness: b.soreness, stress: b.stress, energy: b.energy, readiness: r.score, load_adjustment: r.label });
+          msg($('#ckmsg'), 'Check-in saved.', 'ok');
+        } catch (err) { msg($('#ckmsg'), err.message); }
+      };
+    } catch (err) { msg($('#rmsg'), err.message); }
+  };
+}
+
+// ---------- coach chat ----------
+const history = [];
+const QUICK = ['How many calories should I eat?', 'Give me a workout plan', 'How much protein do I need?', 'How do I squat properly?', 'Should I take creatine?', 'How am I doing?', 'How much sleep do I need?', 'I have no motivation'];
+async function coach() {
+  app.innerHTML = `<h1>AI Coach</h1><div class="card"><div class="chat" id="chat"></div>
+    <div class="chips" id="chips"></div>
+    <form class="chatform" id="cf"><input id="ci" placeholder="Ask about nutrition, training, form, supplements, recovery…" autocomplete="off" maxlength="500"><button class="primary">Send</button></form></div>`;
+  const chat = $('#chat');
+  const draw = () => {
+    chat.innerHTML = history.map(m => `<div class="bubble ${m.who}">${esc(m.text)}${m.meta ? `<div class="meta">${esc(m.meta)}</div>` : ''}</div>`).join('');
+    chat.scrollTop = chat.scrollHeight;
+  };
+  const chips = list => { $('#chips').innerHTML = list.map(q => `<button type="button" class="chip">${esc(q)}</button>`).join(''); $('#chips').querySelectorAll('.chip').forEach(c => c.onclick = () => send(c.textContent)); };
+  if (!history.length) history.push({ who: 'bot', text: "Hi! I'm your GymGenius coach. Ask me about calories and macros, meals, workouts, exercise form, supplements, sleep and recovery, injuries, motivation or progress." });
+  draw(); chips(QUICK);
+  async function send(text) {
+    text = text.trim(); if (!text) return;
+    $('#ci').value = ''; history.push({ who: 'me', text }); draw();
+    try {
+      const r = await api('/api/coach/chat', 'POST', { text });
+      const meta = r.handledBy === 'model' ? `topic: ${r.intent.replace(/_/g, ' ')} · confidence ${Math.round(r.confidence * 100)}%` : '';
+      history.push({ who: 'bot', text: r.reply, meta }); chips(r.suggestions && r.suggestions.length ? r.suggestions : []);
+    } catch (err) { history.push({ who: 'bot', text: 'Sorry, something went wrong: ' + err.message }); }
+    draw();
+  }
+  $('#cf').onsubmit = e => { e.preventDefault(); send($('#ci').value); };
+}
+
+// ---------- tracking ----------
+async function log() {
+  const [w, f] = await Promise.all([api('/api/health/weight'), api('/api/food/log')]);
+  app.innerHTML = `<h1>Tracking</h1>
+  <div class="card"><h2>Log weight</h2><form id="wf"><div class="row">
+    <div><label>Weight (kg)</label><input id="wk" type="number" step="0.1" min="20" max="500" required></div>
+    <div><label>Date</label><input id="wd" type="date" value="${today()}"></div>
+    <div><label>Note</label><input id="wn" type="text"></div></div>
+    <div id="wmsg"></div><button class="primary">Save weight</button></form>
+    <table style="margin-top:12px"><tr><th>Date</th><th>kg</th><th>Note</th></tr>
+    ${w.weightLogs.slice(0, 10).map(x => `<tr><td>${esc(x.date)}</td><td>${x.weight_kg}</td><td class="muted">${esc(x.note || '')}</td></tr>`).join('') || '<tr><td colspan="3" class="muted">No entries yet.</td></tr>'}</table></div>
+  <div class="card"><h2>Log food</h2><form id="ff"><div class="row">
+    <div><label>Food</label><input id="fn" required></div>
+    <div><label>Meal</label><select id="fm"><option>Breakfast</option><option>Lunch</option><option>Dinner</option><option>Snack</option></select></div>
+    <div><label>kcal</label><input id="fk" type="number" min="0"></div>
+    <div><label>Protein g</label><input id="fp" type="number" min="0" step="0.1"></div>
+    <div><label>Carbs g</label><input id="fc" type="number" min="0" step="0.1"></div>
+    <div><label>Fat g</label><input id="ft" type="number" min="0" step="0.1"></div></div>
+    <div id="fmsg"></div><button class="primary">Save food</button></form>
+    <table style="margin-top:12px"><tr><th>Date</th><th>Meal</th><th>Food</th><th>kcal</th><th>P</th><th>C</th><th>F</th></tr>
+    ${f.foodLogs.slice(0, 15).map(x => `<tr><td>${esc(x.date)}</td><td>${esc(x.meal || '')}</td><td>${esc(x.name)}</td><td>${x.kcal ?? ''}</td><td>${x.protein_g ?? ''}</td><td>${x.carbs_g ?? ''}</td><td>${x.fat_g ?? ''}</td></tr>`).join('') || '<tr><td colspan="7" class="muted">No entries yet.</td></tr>'}</table></div>`;
+  $('#wf').onsubmit = async e => {
+    e.preventDefault();
+    try { await api('/api/health/weight', 'POST', { weight_kg: num($('#wk').value), date: $('#wd').value, note: $('#wn').value }); show(); }
+    catch (err) { msg($('#wmsg'), err.message); }
+  };
+  $('#ff').onsubmit = async e => {
+    e.preventDefault();
+    try { await api('/api/food/log', 'POST', { name: $('#fn').value, meal: $('#fm').value, date: today(), kcal: num($('#fk').value), protein_g: num($('#fp').value), carbs_g: num($('#fc').value), fat_g: num($('#ft').value) }); show(); }
+    catch (err) { msg($('#fmsg'), err.message); }
+  };
+}
+
+// ---------- start ----------
+(async function init() {
+  try {
+    const d = await api('/api/auth/status');
+    if (d.authenticated) { state.user = d.user; state.profile = d.profile; renderShell(); }
+    else renderAuth();
+  } catch (err) { app.innerHTML = `<div class="msg err">${esc(err.message)}</div>`; }
+})();
+})();
+</script>
+</body>
+</html>

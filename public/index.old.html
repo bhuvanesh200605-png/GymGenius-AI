@@ -1,0 +1,495 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>GymGenius AI - Intelligent Virtual Fitness Coach</title>
+  <link rel="stylesheet" href="/css/style.css">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <script type="module" src="/js/api.js"></script>
+</head>
+<body>
+  <div id="root"></div>
+  <script>
+    // Global state
+    window.appState = {
+      user: null,
+      profile: null,
+      isLoading: true,
+      mode: 'dashboard' // dashboard, program, meal, readiness, intent
+    };
+
+    // Initialize when DOM is ready
+    document.addEventListener('DOMContentLoaded', () => {
+      checkAuth();
+      loadDashboard();
+    });
+
+    async function checkAuth() {
+      try {
+        const res = await fetch('/api/auth/status', { credentials: 'include' });
+        const data = await res.json();
+        if (data.ok) {
+          window.appState.user = data.user;
+          window.appState.profile = data.profile;
+        }
+      } catch (e) {
+        console.error('Auth check failed', e);
+      }
+    }
+
+    async function loadDashboard() {
+      if (!window.appState.user) return showScreen('login');
+      
+      showScreen('dashboard');
+      loadDashboardData();
+    }
+
+    function showScreen(screen) {
+      ['dashboard', 'program', 'meal', 'readiness', 'intent', 'login'].forEach(s => {
+        document.querySelectorAll(`[data-screen="${s}"]`).forEach(el => el.classList.add('hidden'));
+      });
+      document.querySelectorAll(`[data-screen="${screen}"]`).forEach(el => el.classList.remove('hidden'));
+      window.appState.mode = screen;
+    }
+
+    async function loadDashboardData() {
+      const main = document.getElementById('mainContent');
+      main.innerHTML = '<div class="loading">Loading...</div>';
+      
+      try {
+        // Load profile + targets
+        const [profileRes, targetsRes, readinessRes] = await Promise.all([
+          fetch('/api/profile', { credentials: 'include' }),
+          fetch('/api/coach/targets', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({})
+          }),
+          fetch('/api/coach/readiness', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ sleepHours: 7, soreness: 2, stress: 3, energy: 4, restingHrDelta: 0 })
+          })
+        ]);
+
+        const profileData = await profileRes.json();
+        const targetsData = await targetsRes.json();
+        const readinessData = await readinessRes.json();
+
+        if (!profileData.ok) throw new Error(profileData.error || 'Unknown error');
+
+        window.appState.profile = profileData.profile;
+        const targets = targetsData.targets;
+
+        // Render dashboard
+        main.innerHTML = `
+          <div class="dashboard-grid">
+            <div class="card stat-card">
+              <h3>Daily Calories</h3>
+              <p class="large">${targets.calories} kcal</p>
+              <small>Target for ${targets.goalLabel}</p>
+            </div>
+            <div class="card stat-card">
+              <h3>Protein</h3>
+              <p class="large">${targets.proteinG} g</p>
+              <small>${Math.round(targets.proteinG / targets.weightKg * 100)} g/kg</small>
+            </div>
+            <div class="card stat-card">
+              <h3>Carbs</h3>
+              <p class="large">${targets.carbsG} g</p>
+              <small>${Math.round(targets.carbsG / targets.weightKg * 100)} g/kg</small>
+            </div>
+            <div class="card stat-card">
+              <h3>Fat</h3>
+              <p class="large">${targets.fatG} g</p>
+              <small>${Math.round(targets.fatG / targets.weightKg * 100)} g/kg</small>
+            </div>
+            <div class="card stat-card">
+              <h3>Readiness</h3>
+              <p class="large" style="color: ${readinessData.label === 'Primed' || readinessData.label === 'Ready' ? 'green' : readinessData.label === 'Manageable' ? 'amber' : 'red'}">
+                ${readinessData.label} (${readinessData.score}/100)
+              </p>
+              <small>${readinessData.advice}</small>
+            </div>
+            <div class="card stat-card">
+              <h3>BMI</h3>
+              <p class="large">${targets.bmi}</p>
+              <small>${targets.bodyFatPct != null ? `Body fat: ${targets.bodyFatPct}%` : ''}</small>
+            </div>
+          </div>
+
+          <div class="dashboard-grid" style="margin-top: 2rem;">
+            <div class="card" style="grid-column: 1 / -1;">
+              <h3>Quick Actions</h3>
+              <div class="action-grid">
+                <button class="action-btn" onclick="showProgram()" style="grid-column: span 2;">
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <path d="M12 5v14M5 12h14"/>
+                  </svg>
+                  Generate Workout Program
+                </button>
+                <button class="action-btn" onclick="showMealPlan()" style="grid-column: span 2;">
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <path d="M12 2v2l4 4m0 0l-4 4m4-4v2m-4-4h8m-4-4H7m0 8v4m4-4h4m-4 0l4 4m-4-4l4-4"/>
+                  </svg>
+                  Meal Plan
+                </button>
+                <button class="action-btn" onclick="showReadiness()">
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 4"/>
+                  </svg>
+                  Readiness Check
+                </button>
+                <button class="action-btn" onclick="askCoach()" style="grid-column: span 2;">
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <path d="M21 16c0 1-1 2-2 2H5c-1 0-2-1-2-2V7c0-1 1-2 2-2h14a2 2 0 0 1 2 2z"/>
+                    <circle cx="12" cy="13" r="4"/>
+                    <path d="M12 2v4m0 4l-4 4m4-4l4 4"/>
+                  </svg>
+                  Ask Coach
+                </button>
+              </div>
+            </div>
+          </div>
+
+          ${targets.warnings && targets.warnings.length > 0 ? `
+          <div class="card" style="margin-top: 1.5rem; border-left: 4px solid #e74c3c;">
+            <h3>⚠️ Coach Notes</h3>
+            <ul>
+              ${targets.warnings.map(w => `<li>${w}</li>`).join('')}
+            </ul>
+          </div>
+          ` : ''}
+        `;
+
+      } catch (e) {
+        console.error(e);
+        main.innerHTML = `<div class="error">Failed to load dashboard: ${e.message}</div>`;
+      }
+    }
+
+    function showProgram() {
+      document.getElementById('mainContent').innerHTML = '<div class="loading">Generating your personalized program...</div>';
+      
+      fetch('/api/coach/program', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({})
+      }).then(async res => {
+        const data = await res.json();
+        if (!data.ok) return showError(data.error || 'Failed');
+        
+        const program = data.program;
+        renderProgram(program);
+      });
+    }
+
+    function renderProgram(program) {
+      const main = document.getElementById('mainContent');
+      let html = `<h2>Weekly Program: ${program.name}</h2>`;
+      html += `<p>Goal: ${program.goalLabel} | ${program.weeks} weeks | ${program.daysPerWeek}-day split</p>`;
+      
+      program.days.forEach(day => {
+        html += `
+          <div class="program-day" style="margin-top: 2rem;">
+            <h3>${day.name}: ${day.focus}</h3>
+            <p><strong>Est. time:</strong> ${day.estimatedMinutes} min | <strong>Total sets:</strong> ${day.totalSets}</p>
+            <p><strong>Warmup:</strong> ${day.warmup.join('<br>')}</p>
+            ${day.exercises.map(ex => `
+              <div class="exercise-item">
+                <h4>${ex.name}</h4>
+                <p><strong>Role:</strong> ${ex.role} | <strong>Sets:</strong> ${ex.sets} × ${ex.reps.join('-')} RPE ${ex.rpe}</p>
+                <p><strong>Rest:</strong> ${ex.restSec}s | <strong>Cues:</strong> ${ex.cues.join(', ')}</p>
+                ${ex.timeBased ? `<p><strong>Time-based:</strong> ${ex.tempo}` : ''}
+              </div>
+            `).join('')}
+            <p><strong>Cooldown:</strong> ${day.cooldown.join(', ')}</p>
+          </div>
+        `;
+      });
+
+      if (program.notes) {
+        html += `<div class="card" style="margin-top: 2rem; border-left: 4px solid #3498db;">
+          <h3>💡 Program Notes</h3>
+          <p>${program.notes.join('<br>')}</p>
+        </div>`;
+      }
+
+      main.innerHTML = html;
+    }
+
+    function showMealPlan() {
+      document.getElementById('mainContent').innerHTML = '<div class="loading">Generating meal plan...</div>';
+      
+      fetch('/api/coach/meal-plan', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({})
+      }).then(async res => {
+        const data = await res.json();
+        if (!data.ok) return showError(data.error || 'Failed');
+        renderMealPlan(data.plan);
+      });
+    }
+
+    function renderMealPlan(plan) {
+      const main = document.getElementById('mainContent');
+      let html = `<h2>Meal Plan for ${plan.date}</h2>`;
+      html += `<p>Target: ${plan.targets.calories} kcal | ${plan.targets.protein} g protein | ${plan.targets.carbs} g carbs | ${plan.targets.fat} g fat</p>`;
+      html += `<p>Est. cost: $${plan.estimatedCost}</p>`;
+      
+      plan.meals.forEach(meal => {
+        html += `
+          <div class="meal-slot">
+            <h3>${meal.title}</h3>
+            <p><strong>${meal.label}</strong></p>
+            <ul>
+              ${meal.items.map(item => `<li>${item.name}: ${item.grams} g — ${item.kcal} kcal (P:${item.protein} g, C:${item.carbs} g, F:${item.fat} g)</li>`).join('')}
+            </ul>
+            <small>(${meal.totals.kcal} kcal | P:${meal.totals.protein} g | C:${meal.totals.carbs} g | F:${meal.totals.fat} g)</small>
+          </div>
+        `;
+      });
+
+      html += `
+        <div class="card" style="margin-top: 2rem;">
+          <h3>🛒 Grocery List</h3>
+          <ul>
+            ${plan.grocery.map(g => `<li>${g.name}: ${g.grams} g — $${g.price}</li>`).join('')}
+          </ul>
+          <p><strong>Total: $${plan.estimatedCost}</strong></p>
+        </div>
+      `;
+
+      main.innerHTML = html;
+    }
+
+    function showReadiness() {
+      document.getElementById('mainContent').innerHTML = '<div class="loading">Assessing readiness...</div>';
+      
+      fetch('/api/coach/readiness', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ sleepHours: 7, soreness: 2, stress: 3, energy: 4, restingHrDelta: 0 })
+      }).then(async res => {
+        const data = await res.json();
+        if (!data.ok) return showError(data.error || 'Failed');
+        renderReadiness(data.readiness);
+      });
+    }
+
+    function renderReadiness(result) {
+      const main = document.getElementById('mainContent');
+      const band = result.band;
+      const color = band === 'green' ? '#27ae60' : band === 'amber' ? '#f39c12' : '#e74c3c';
+      
+      main.innerHTML = `
+        <div class="card" style="max-width: 500px; text-align: center; padding: 2rem;">
+          <h2>Readiness Score: <span style="color: ${color}; font-size: 2rem;">${result.score}/100</span></h2>
+          <p style="color: ${color}; font-weight: 500; margin: 1rem 0;">${result.label}</p>
+          <p>${result.advice}</p>
+          
+          <div style="margin-top: 1.5rem; text-align: left; max-width: 300px; margin-left: auto; margin-right: auto;">
+            <h4>Key Factors</h4>
+            <ul>
+              ${result.factors.map(f => `<li><strong>${f.label}:</strong> ${f.impact > 0 ? 'positive' : 'negative'} impact (${f.impact})</li>`).join('')}
+            </ul>
+          </div>
+        </div>
+      `;
+    }
+
+    function askCoach() {
+      document.getElementById('mainContent').innerHTML = '<div class="loading">Processing your question...</div>';
+      
+      const question = prompt('Ask your coach a question:', '');
+      if (!question) {
+        loadDashboardData();
+        return;
+      }
+      
+      fetch('/api/coach/intent', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ text: question })
+      }).then(async res => {
+        const data = await res.json();
+        if (!data.ok) return showError(data.error || 'Failed');
+        
+        const intent = data.intent;
+        let response = `I understood your question as: **${intent.label}** (${(intent.confidence * 100).toFixed(1)}% confidence)`;
+        
+        if (intent.top) {
+          response += '\n\nTop predictions:';
+          intent.top.forEach(t => {
+            response += `\n• ${t.label}: ${(t.probability * 100).toFixed(1)}%`;
+          });
+        }
+        
+        // Show relevant coach response based on intent
+        switch(intent.label) {
+          case 'calories':
+            response += '\n\nBased on your profile, here are your calorie targets...';
+            break;
+          case 'macro_split':
+            response += '\n\nYour macro breakdown is...';
+            break;
+          case 'meal_idea':
+            response += '\n\nHere are some meal ideas...';
+            break;
+          case 'workout_plan':
+            response += '\n\nYour personalized program...';
+            break;
+          case 'exercise_form':
+            response += '\n\nForm check:...';
+            break;
+          case 'progress_check':
+            response += '\n\nYour progress tracking...';
+            break;
+          case 'injury_pain':
+            response += '\n\nSafety first - consider resting the affected area and consulting a professional.';
+            break;
+          case 'motivation':
+            response += '\n\nKeep going! Remember why you started...';
+            break;
+          case 'who_are_you':
+            response += '\n\nI\'m GymGenius AI, your intelligent virtual fitness coach!';
+            break;
+          default:
+            response += '\n\nI\'m here to help with your fitness goals!';
+        }
+        
+        renderCoachResponse(response, intent);
+      });
+    }
+
+    function renderCoachResponse(text, intent) {
+      const main = document.getElementById('mainContent');
+      main.innerHTML = `
+        <div class="card" style="max-width: 700px; margin: 0 auto;">
+          <div style="background: linear-gradient(135, #667eea 0%, #764ba2 100%); color: white; padding: 1rem; border-radius: 8px 8px 0 0;">
+            <h2>GymGenius AI Coach</h2>
+          </div>
+          <div style="padding: 1.5rem;">
+            <p>${text}</p>
+          </div>
+          ${intent && intent.margin ? `<p><strong>Confidence margin:</strong> ${(intent.margin * 100).toFixed(1)}%</p>` : ''}
+          <div style="margin-top: 1.5rem; padding-top: 1.5rem; border-top: 1px solid #eee;">
+            <button class="secondary-btn" onclick="loadDashboardData()">Back to Dashboard</button>
+            <button class="secondary-btn" onclick="askCoach()">Ask Another Question</button>
+          </div>
+        </div>
+      `;
+    }
+
+    function showError(msg) {
+      document.getElementById('mainContent').innerHTML = `<div class="error">Error: ${msg}</div>`;
+    }
+
+    // Login/out
+    function showLogin() {
+      showScreen('login');
+      document.getElementById('loginForm').addEventListener('submit', async e => {
+        e.preventDefault();
+        const email = document.getElementById('loginEmail').value;
+        const password = document.getElementById('loginPassword').value;
+        const res = await fetch('/api/auth/login', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ email, password })
+        });
+        const data = await res.json();
+        if (data.ok) {
+          window.appState.user = data.user;
+          window.appState.profile = data.profile;
+          showScreen('dashboard');
+          loadDashboardData();
+        } else {
+          alert(data.error || 'Login failed');
+        }
+      });
+    }
+  </script>
+  <style>
+    :root {
+      --bg: #f8f9fa;
+      --fg: #2c3e50;
+      --accent: #3498db;
+      --accent-hover: #2980b9;
+      --success: #27ae60;
+      --warning: #f39c12;
+      --danger: #e74c3c;
+      --card: #ffffff;
+      --border: #d5d8dc;
+    }
+    
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    
+    body {
+      font-family: 'Inter', sans-serif;
+      background: var(--bg);
+      color: var(--fg);
+      min-height: 100vh;
+    }
+    
+    #root { max-width: 1200px; margin: 0 auto; padding: 2rem; }
+    
+    hidden { display: none !important; }
+    
+    /* Screens */
+    .screen { min-height: 80vh; }
+    #loginScreen { padding: 4rem 2rem; text-align: center; }
+    #loginScreen h1 { font-family: 'Space Grotesk', sans-serif; font-size: 2.5rem; margin-bottom: 1rem; }
+    #loginScreen p { color: #666; margin-bottom: 2rem; }
+    
+    .login-input { width: 100%; max-width: 360px; margin: 0 auto 1rem; padding: 0.8rem; border: 2px solid var(--border); border-radius: 6px; font-size: 1rem; }
+    .login-btn { width: 100%; max-width: 360px; padding: 0.8rem; background: var(--accent); color: white; border: none; border-radius: 6px; font-size: 1rem; font-weight: 500; cursor: pointer; transition: background 0.2s; }
+    .login-btn:hover { background: var(--accent-hover); }
+    
+    /* Dashboard */
+    .dashboard-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 1.5rem; margin-bottom: 2rem; }
+    .card { background: var(--card); border-radius: 10px; padding: 1.5rem; border: 1px solid var(--border); transition: box-shadow 0.2s; }
+    .card:hover { box-shadow: 0 4px 12px rgba(0,0,0,0.08); }
+    .stat-card p.large { font-size: 2.5rem; font-weight: 600; margin: 0.5rem 0; }
+    .stat-card small { color: #666; font-size: 0.85rem; }
+    
+    .action-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 1rem; margin-top: 1rem; }
+    .action-btn { padding: 0.8rem 1rem; background: white; border: 2px solid var(--border); border-radius: 6px; font-size: 0.9rem; cursor: pointer; transition: all 0.2s; text-align: left; }
+    .action-btn:hover { border-color: var(--accent); background: #f0f8ff; }
+    .action-btn svg { vertical-align: middle; margin-right: 0.5rem; }
+    
+    /* Program */
+    .program-day { background: var(--card); border: 1px solid var(--border); border-radius: 8px; padding: 1rem; margin-top: 1rem; }
+    .program-day h3 { margin-bottom: 0.5rem; color: var(--accent); }
+    .exercise-item { margin: 0.5rem 0; padding: 0.5rem; background: #f8f9fa; border-radius: 4px; }
+    .exercise-item h4 { margin-bottom: 0.25rem; font-size: 0.9rem; }
+    
+    /* Meal */
+    .meal-slot { background: var(--card); border: 1px solid var(--border); border-radius: 8px; padding: 1rem; margin-top: 1rem; }
+    .meal-slot h3 { margin-bottom: 0.5rem; color: var(--accent); }
+    .meal-slot small { color: #666; font-size: 0.85rem; }
+    
+    /* Readiness */
+    .readiness-card { max-width: 500px; margin: 0 auto; text-align: center; }
+    .readiness-card h2 { margin: 1rem 0; }
+    .readiness-card ul { text-align: left; max-width: 300px; margin: 1rem auto 0; }
+    .readiness-card li { margin: 0.5rem 0; }
+    
+    /* Coaching */
+    .coach-response { background: var(--card); border: 1px solid var(--border); border-radius: 8px; padding: 1.5rem; max-width: 700px; margin: 0 auto; }
+    .coach-response .header { background: #667eea; color: white; padding: 1rem; border-radius: 8px 8px 0 0; }
+    
+    /* Common */
+    .error { color: var(--danger); background: #fdfdfd; border: 1px solid var(--danger); border-radius: 6px; padding: 1rem; margin: 2rem 0; }
+    .loading { text-align: center; padding: 2rem; color: #666; }
+    
+    @media (max-width: 600px) {
+      .dashboard-grid { grid-template-columns: 1fr; }
+      .action-grid { grid-template-columns: 1fr; }
+    }
+  </style>
+</body>
+</html>

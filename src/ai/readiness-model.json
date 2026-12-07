@@ -1,0 +1,27 @@
+{
+  "version": 1,
+  "type": "logistic-readiness",
+  "trainedAt": "2026-12-06T13:44:12.196Z",
+  "features": [
+    "sleepDebt",
+    "soreness",
+    "stress",
+    "energy",
+    "hrElevation"
+  ],
+  "weights": [
+    3.2105,
+    -2.3194,
+    -1.6304,
+    2.2721,
+    -1.1667
+  ],
+  "bias": 0.146,
+  "calibration": 0.85,
+  "metrics": {
+    "samples": 6000,
+    "trainAccuracy": 0.9077,
+    "holdoutAccuracy": 0.895,
+    "holdoutAuc": 0.9725
+  }
+}
